@@ -1,0 +1,102 @@
+local Players = game:GetService("Players")
+local localPlayer = Players.LocalPlayer
+
+-- Ожидаем загрузку персонажа
+local character = localPlayer.Character or localPlayer.CharacterAdded:Wait()
+local backpack = localPlayer:FindFirstChildOfClass("Backpack") or localPlayer:WaitForChild("Backpack")
+
+-- Функция для замены меша и текстуры на квадрат
+local function convertToSquare(handle)
+    if not handle:IsA("BasePart") then return end
+    
+    -- Удаляем все меши и декорации
+    for _, child in ipairs(handle:GetChildren()) do
+        if child:IsA("SpecialMesh") or child:IsA("Decal") then
+            child:Destroy()
+        end
+    end
+    
+    -- Настраиваем свойства части
+    handle.TextureID = "8508980527"
+    handle.Material = Enum.Material.Neon
+    handle.Shape = Enum.PartType.Block
+    handle.Size = Vector3.new(1, 1, 1)
+end
+
+-- Функция для перемещения инструмента на голову
+local function moveToolToHead(tool)
+    local head = character:WaitForChild("Head", 5) -- Ждем появление головы
+    local handle = tool:FindFirstChild("Handle")
+    if not head or not handle then return end
+
+    -- Удаляем старые соединения
+    for _, connection in ipairs(handle:GetChildren()) do
+        if connection:IsA("Weld") or connection:IsA("WeldConstraint") then
+            connection:Destroy()
+        end
+    end
+
+    -- Создаем новое соединение
+    local weld = Instance.new("Weld")
+    weld.Part0 = head
+    weld.Part1 = handle
+    weld.C0 = CFrame.new(0, 1, 0) -- Над головой
+    weld.Parent = handle
+
+    -- Отключаем физику
+    handle.Anchored = false
+    handle.CanCollide = false
+end
+
+-- Основная функция обработки инструментов
+local function processTool(tool)
+    if not tool:IsA("Tool") then return end
+    
+    local handle = tool:FindFirstChild("Handle")
+    if not handle then
+        -- Ожидаем появление Handle
+        local connection
+        connection = tool.ChildAdded:Connect(function(child)
+            if child.Name == "Handle" then
+                connection:Disconnect()
+                convertToSquare(child)
+                moveToolToHead(tool)
+            end
+        end)
+        return
+    end
+    
+    convertToSquare(handle)
+    moveToolToHead(tool)
+end
+
+-- Обрабатываем существующие инструменты
+for _, tool in ipairs(backpack:GetChildren()) do
+    task.spawn(processTool, tool)
+end
+
+for _, tool in ipairs(character:GetChildren()) do
+    task.spawn(processTool, tool)
+end
+
+-- Обрабатываем новые инструменты
+backpack.ChildAdded:Connect(function(tool)
+    task.spawn(processTool, tool)
+end)
+
+character.ChildAdded:Connect(function(tool)
+    task.spawn(processTool, tool)
+end)
+
+-- Обрабатываем смену персонажа
+localPlayer.CharacterAdded:Connect(function(newCharacter)
+    character = newCharacter
+    backpack = localPlayer:FindFirstChildOfClass("Backpack") or localPlayer:WaitForChild("Backpack")
+    
+    for _, tool in ipairs(character:GetChildren()) do
+        task.spawn(processTool, tool)
+    end
+    character.ChildAdded:Connect(function(tool)
+        task.spawn(processTool, tool)
+    end)
+end)
